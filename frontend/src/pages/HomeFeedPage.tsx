@@ -5,6 +5,7 @@ import {
   Copy,
   Flag,
   Info,
+  LayoutGrid,
   MapPin,
   MessageCircle,
   ShieldCheck,
@@ -373,7 +374,7 @@ export function HomeFeedPage() {
     const commentsCount = item.comments_count ?? 0
 
     return (
-      <article className="ig-post case-post" key={item.id}>
+      <article className="panel ig-post case-post" key={item.id}>
         <header className="ig-post-head">
           <button className="ig-author" type="button" onClick={() => setActiveItemId(item.id)}>
             <AuthorAvatar item={item} />
@@ -421,7 +422,13 @@ export function HomeFeedPage() {
 
   return (
     <section className="ig-feed-page">
-      <h1 className="sr-only">{t('Mural de achados e perdidos')}</h1>
+      {/* O título da página (h1) vem do cabeçalho comum do Layout, como nas demais páginas. */}
+      <div className="feed-toolbar">
+        <nav className="market-view-switch" aria-label={t('Layouts disponíveis')}>
+          <span aria-current="page"><MessageCircle size={17} /> {t('Feed')}</span>
+          <Link to="/items"><LayoutGrid size={17} /> {t('Grade')}</Link>
+        </nav>
+      </div>
 
       {loading ? (
         <div className="ig-feed-list" role="status" aria-label={t('Carregando casos')}>

@@ -33,8 +33,8 @@ export async function apiClient(ip = uniqueIp()) {
   return playwrightRequest.newContext({ baseURL: `${apiBase}/`, extraHTTPHeaders: { 'X-Forwarded-For': ip } })
 }
 
-/** Busca o link enviado (confirmação ou redefinição) na caixa de teste da API descartável. */
-export async function mailLink(email: string, kind: 'verification' | 'reset' | 'invite') {
+/** Busca o link enviado (redefinição de senha ou convite) na caixa de teste da API descartável. */
+export async function mailLink(email: string, kind: 'reset' | 'invite') {
   const client = await apiClient()
   try {
     for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -48,17 +48,13 @@ export async function mailLink(email: string, kind: 'verification' | 'reset' | '
   }
 }
 
-/** Cria e confirma uma conta pela API (atalho para as jornadas que não testam o cadastro). */
+/** Cria uma conta pela API (atalho para as jornadas que não testam o cadastro); o cadastro já devolve a sessão. */
 export async function seedUser(email = uniqueEmail('pessoa'), name = 'Pessoa E2E') {
   const client = await apiClient()
   try {
     const created = await client.post('auth/register', { data: { name, email, password, privacyTermsAccepted: true } })
     expect(created.status()).toBe(201)
-    const token = (await mailLink(email, 'verification')).split('#token=')[1]
-    expect((await client.post('auth/verify-email', { data: { token } })).status()).toBe(200)
-    const login = await client.post('auth/login', { data: { email, password } })
-    expect(login.status()).toBe(200)
-    const body = await login.json()
+    const body = await created.json()
     return { email, name, token: body.token as string, id: body.user.id as number }
   } finally {
     await client.dispose()

@@ -42,7 +42,7 @@ docs/
 ## Funcionalidades
 
 - Autenticação com access token curto em memória e refresh token em cookie httpOnly (SameSite=Lax, rotativo) com verificação de `Origin` nas rotas que usam o cookie.
-- Cadastro por senha exige **confirmação de e-mail** (link de uso único, 24 h) antes do primeiro login; reenvio limitado. Google e contas aprovadas pela administração já chegam verificados.
+- Cadastro por senha **sem confirmação de e-mail**: a conta já entra ao ser criada. Se alguém entrar depois pelo Google com o mesmo e-mail, a senha cadastrada sem comprovar o endereço deixa de valer (proteção contra quem cadastra o e-mail de outra pessoa).
 - Logout com revogação server-side do refresh token.
 - Organizações e espaços institucionais (biblioteca, portaria...) com convites de gestor por e-mail. RBAC: papéis globais `citizen`, `moderator`, `support` e `admin`; papéis de escopo `org_admin` (organização) e `space_manager` (espaço) concedidos só por convite aceito e válidos apenas nos casos do escopo (falha fechada sem vínculo).
 - Chat privado por caso (web e app), moderado por regras automáticas (ofensas, links e documentos bloqueados; pedido de pagamento vai para revisão; aviso ao trocar contato) com pausa automática por reincidência e fila de mensagens sinalizadas.

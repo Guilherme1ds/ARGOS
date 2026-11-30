@@ -147,6 +147,7 @@ const reportLabel: Record<string, string> = {
   emailVerifications: msg('Links de confirmação'),
   accessRequests: msg('Solicitações de acesso'),
   auditLogs: msg('Auditoria'),
+  // Categoria desativada junto com a confirmação de e-mail; o rótulo fica para as execuções antigas do histórico.
   unverifiedAccounts: msg('Contas não confirmadas'),
   claimProofs: msg('Provas de reivindicação'),
   notifications: msg('Notificações lidas'),

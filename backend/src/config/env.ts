@@ -129,17 +129,14 @@ const envSchema = z.object({
     .optional()
     .transform((value) => value || undefined)
     .pipe(z.string().min(8).optional()),
-  // Prazo do link de confirmação de e-mail do cadastro por senha.
-  EMAIL_VERIFICATION_TTL_HOURS: z.coerce.number().int().min(1).max(168).default(24),
   // Retenção (dias) de dados operacionais; 0 desativa o expurgo daquela categoria.
   MAIL_OUTBOX_RETENTION_DAYS: retentionDays(30),
   AUTH_TOKEN_RETENTION_DAYS: retentionDays(30),
   ACCESS_REQUEST_RETENTION_DAYS: retentionDays(180),
   // Auditoria é mantida até o responsável aprovar um prazo (0 = sem expurgo automático).
   AUDIT_LOG_RETENTION_DAYS: retentionDays(0),
-  // Dados pessoais com prazo (Sprint 8): contas nunca confirmadas, provas de reivindicações encerradas,
-  // notificações lidas, conversas de casos encerrados e o registro das decisões automáticas de moderação.
-  UNVERIFIED_ACCOUNT_RETENTION_DAYS: retentionDays(30),
+  // Dados pessoais com prazo (Sprint 8): provas de reivindicações encerradas, notificações lidas,
+  // conversas de casos encerrados e o registro das decisões automáticas de moderação.
   CLAIM_PROOF_RETENTION_DAYS: retentionDays(180),
   NOTIFICATION_RETENTION_DAYS: retentionDays(180),
   CHAT_RETENTION_DAYS: retentionDays(180),

@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test'
 import { loginThroughUi, mailLink, password, personContext, seedUser, uniqueEmail } from './support'
 
-test.describe('Cadastro, confirmação de e-mail e sessão', () => {
-  test('cadastro só entra depois de confirmar o e-mail @mobile', async ({ browser }) => {
+test.describe('Cadastro e sessão', () => {
+  test('cadastro entra direto, sem confirmação de e-mail @mobile', async ({ browser }) => {
     const context = await personContext(browser)
     const page = await context.newPage()
     const email = uniqueEmail('cadastro')
@@ -14,32 +14,16 @@ test.describe('Cadastro, confirmação de e-mail e sessão', () => {
     await page.getByLabel('Senha', { exact: true }).fill(password)
     await page.getByLabel('Li e aceito o resumo de privacidade vigente.').check()
     await page.getByRole('button', { name: 'Enviar', exact: true }).click()
-    await expect(page.getByText('Enviamos um link de confirmação para o seu e-mail')).toBeVisible()
 
-    // Antes de confirmar, a senha correta não abre sessão e o app oferece reenvio.
-    await page.getByLabel('Senha', { exact: true }).fill(password)
-    await page.getByRole('button', { name: 'Entrar', exact: true }).click()
-    await expect(page.getByRole('alert')).toContainText('Confirme seu e-mail')
-    await page.getByRole('button', { name: 'Reenviar e-mail de confirmação' }).click()
-    await expect(page.getByText('Se houver uma conta aguardando confirmação')).toBeVisible()
-    await expect(page).toHaveURL(/\/login/)
+    // A conta já nasce com sessão: segue para o painel sem passar pelo e-mail.
+    await expect(page).toHaveURL(/\/dashboard$/)
+    await expect(page.getByRole('link', { name: 'Pessoa Cadastro E2E' })).toBeVisible()
 
-    // O link do e-mail tem o token no fragmento; a página o retira da barra de endereço.
-    const link = await mailLink(email, 'verification')
-    expect(link).toContain('/verify-email#token=')
-    await page.goto(link)
-    await expect(page).toHaveURL(/\/verify-email$/)
-    await page.getByRole('button', { name: 'Confirmar meu e-mail' }).click()
-    await expect(page.getByText('E-mail confirmado')).toBeVisible()
-    await page.getByRole('link', { name: 'Ir para o login' }).click()
-
+    // A senha cadastrada vale para entrar de novo depois de sair.
+    await page.getByRole('button', { name: 'Sair' }).click()
+    await expect(page.getByRole('button', { name: 'Entrar' }).first()).toBeVisible()
     await loginThroughUi(page, email)
     await expect(page).toHaveURL(/\/dashboard$/)
-
-    // Link de confirmação é de uso único.
-    await page.goto(link)
-    await page.getByRole('button', { name: 'Confirmar meu e-mail' }).click()
-    await expect(page.getByRole('alert')).toContainText('inválido ou expirado')
     await context.close()
   })
 

@@ -27,9 +27,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   var _message = '';
   var _messageTone = _AuthMessageTone.success;
   var _obscurePassword = true;
-  // E-mail com confirmação pendente: mostra o botão de reenviar o link.
-  var _pendingVerificationEmail = '';
-  var _resending = false;
 
   @override
   void dispose() {
@@ -59,22 +56,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             _passwordController.text,
           );
         case _AuthMode.register:
-          final email = _emailController.text.trim();
-          final message = await auth.register(
+          // Sem confirmação de e-mail: a sessão abre aqui e o app segue para
+          // dentro da conta, como depois do login.
+          await auth.register(
             name: _nameController.text.trim(),
-            email: email,
+            email: _emailController.text.trim(),
             password: _passwordController.text,
             privacyTermsAccepted: _privacyTermsAccepted,
           );
-          if (!mounted) return;
-          // A conta só entra depois de confirmar o e-mail: volta ao login com o aviso.
-          _passwordController.clear();
-          setState(() {
-            _mode = _AuthMode.login;
-            _pendingVerificationEmail = email;
-            _message = message;
-            _messageTone = _AuthMessageTone.success;
-          });
         case _AuthMode.forgot:
           final message = await auth.requestPasswordReset(
             _emailController.text.trim(),
@@ -103,35 +92,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       setState(() {
         _message = apiErrorMessage(error);
         _messageTone = _AuthMessageTone.error;
-        if (apiErrorCode(error) == 'email_unverified') {
-          _pendingVerificationEmail = _emailController.text.trim();
-        }
       });
     } finally {
       if (mounted) setState(() => _submitting = false);
-    }
-  }
-
-  Future<void> _resendVerification() async {
-    if (_resending || _pendingVerificationEmail.isEmpty) return;
-    setState(() => _resending = true);
-    try {
-      final message = await ref
-          .read(authControllerProvider.notifier)
-          .resendVerification(_pendingVerificationEmail);
-      if (!mounted) return;
-      setState(() {
-        _message = message;
-        _messageTone = _AuthMessageTone.success;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _message = apiErrorMessage(error);
-        _messageTone = _AuthMessageTone.error;
-      });
-    } finally {
-      if (mounted) setState(() => _resending = false);
     }
   }
 
@@ -140,7 +103,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _mode = mode;
       _message = '';
       _messageTone = _AuthMessageTone.success;
-      _pendingVerificationEmail = '';
     });
   }
 
@@ -375,20 +337,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     child: _AuthMessage(
                                       message: _message,
                                       tone: _messageTone,
-                                    ),
-                                  ),
-                                ],
-                                if (_pendingVerificationEmail.isNotEmpty &&
-                                    _mode == _AuthMode.login) ...[
-                                  const SizedBox(height: ArgosSpacing.sm),
-                                  OutlinedButton(
-                                    onPressed: _resending
-                                        ? null
-                                        : _resendVerification,
-                                    child: Text(
-                                      _resending
-                                          ? 'Aguarde...'
-                                          : 'Reenviar e-mail de confirmação',
                                     ),
                                   ),
                                 ],

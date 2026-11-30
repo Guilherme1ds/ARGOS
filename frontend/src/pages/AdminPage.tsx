@@ -383,7 +383,6 @@ export function AdminPage() {
               <strong>{user.name}</strong>
               <span>
                 {user.email} · {t(roleLabel[user.role] ?? user.role)} · {t(userStatusLabel[user.status] ?? user.status)}
-                {!user.email_verified_at && <> · {t('e-mail não confirmado')}</>}
                 {user.publishing_restricted && <> · {t('publicação restrita')}</>}
               </span>
               {can.admin && user.id !== currentUser?.id && user.status !== 'blocked' && (

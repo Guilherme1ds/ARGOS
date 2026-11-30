@@ -9,7 +9,6 @@ import {
   resetSubject,
   startHarness,
   userPassword,
-  verificationSubject,
   type Harness,
 } from './support/harness.js'
 
@@ -46,13 +45,11 @@ async function pngBuffer(color = '#336699') {
 }
 
 describe('SEC-01 authentication e-mails never leak their links', () => {
-  it('delivers reset and verification links without logging them and redacts the stored body after sending', async () => {
+  it('delivers reset links without logging them and redacts the stored body after sending', async () => {
     const output = captureConsole()
-    await h.registerUnverified('leak-check@example.com')
+    await h.register('leak-check@example.com')
     await request(app()).post('/api/v1/auth/forgot-password').set('X-Forwarded-For', h.nextIp()).send({ email: 'leak-check@example.com' }).expect(202)
-    const verifyToken = h.latestToken('leak-check@example.com', verificationSubject)!
     const resetToken = h.latestToken('leak-check@example.com', resetSubject)!
-    expect(verifyToken).toBeTruthy()
     expect(resetToken).toBeTruthy()
 
     const delivered: Array<{ subject: string; text: string; sensitive: boolean }> = []
@@ -61,17 +58,16 @@ describe('SEC-01 authentication e-mails never leak their links', () => {
     })
     await mail.processMailOutbox()
 
-    const sent = delivered.filter((message) => message.text.includes(verifyToken) || message.text.includes(resetToken))
-    expect(sent).toHaveLength(2)
-    expect(sent.every((message) => message.sensitive)).toBe(true)
+    const sent = delivered.filter((message) => message.text.includes(resetToken))
+    expect(sent).toHaveLength(1)
+    expect(sent[0].sensitive).toBe(true)
     // O link vai no fragmento (#), que o navegador não envia ao servidor web nem no Referer.
-    expect(sent.every((message) => /\/(verify-email|reset-password)#token=/.test(message.text))).toBe(true)
+    expect(sent[0].text).toMatch(/\/reset-password#token=/)
 
     const rows = h.db
       .prepare("SELECT status, body FROM mail_outbox WHERE to_email = 'leak-check@example.com'")
       .all() as Array<{ status: string; body: string }>
     expect(rows.every((row) => row.status === 'sent' && row.body === mail.redactedMailBody)).toBe(true)
-    expect(output.join('\n')).not.toContain(verifyToken)
     expect(output.join('\n')).not.toContain(resetToken)
     // O link continua funcionando depois que o corpo foi apagado (só o hash está no banco).
     await request(app()).post('/api/v1/auth/reset-password').send({ token: resetToken, password: 'Reset@12345' }).expect(200)
@@ -141,79 +137,57 @@ function app() {
   return h.app
 }
 
-describe('SEC-03 e-mail ownership is confirmed before a password account operates', () => {
-  it('creates an unverified account without a session and refuses login until confirmation', async () => {
-    const { ip, response } = await h.registerUnverified('unverified@example.com')
-    expect(response.body).toMatchObject({ verificationRequired: true, email: 'unverified@example.com' })
-    expect(response.headers['set-cookie']).toBeUndefined()
+describe('SEC-03 password accounts start without e-mail confirmation', () => {
+  it('opens a session on registration, sends no confirmation e-mail and keeps the session working', async () => {
+    const person = await h.register('no-confirm@example.com')
+    expect(person.response.body.user).toMatchObject({ email: 'no-confirm@example.com', emailVerified: false })
+    expect(person.token).toBeTruthy()
+    expect(person.cookie).toMatch(/^argos_refresh=/)
+    expect(h.db.prepare('SELECT COUNT(*) AS total FROM mail_outbox WHERE to_email = ?').get('no-confirm@example.com')).toEqual({ total: 0 })
+    expect(h.db.prepare('SELECT COUNT(*) AS total FROM email_verifications WHERE user_id = ?').get(person.id)).toEqual({ total: 0 })
 
-    const denied = await request(app()).post('/api/v1/auth/login').set('X-Forwarded-For', ip).send({ email: 'unverified@example.com', password: userPassword }).expect(403)
-    expect(denied.body.details).toEqual({ code: 'email_unverified' })
-    expect(refreshCookie(denied)).toBe('')
-    await request(app()).post('/api/v1/auth/login').set('X-Forwarded-For', ip).send({ email: 'unverified@example.com', password: 'wrong-pass' }).expect(401)
+    // E-mail não comprovado não bloqueia nada: a sessão vale, é renovada e o login com senha funciona.
+    await request(app()).get('/api/v1/auth/me').set(bearer(person.token)).expect(200)
+    await request(app()).post('/api/v1/auth/refresh').set('Cookie', person.cookie).expect(200)
+    const session = await h.login('no-confirm@example.com', userPassword, person.ip)
+    expect(session.response.body.user.emailVerified).toBe(false)
+    await request(app()).post('/api/v1/auth/login').set('X-Forwarded-For', person.ip).send({ email: 'no-confirm@example.com', password: 'wrong-pass' }).expect(401)
 
-    const token = h.latestToken('unverified@example.com', verificationSubject)!
-    await request(app()).post('/api/v1/auth/verify-email').send({ token: 'x'.repeat(43) }).expect(400)
-    await request(app()).post('/api/v1/auth/verify-email').send({ token }).expect(200)
-    const reused = await request(app()).post('/api/v1/auth/verify-email').send({ token }).expect(400)
-    expect(reused.body.details).toEqual({ code: 'verification_invalid' })
-
-    const session = await h.login('unverified@example.com', userPassword, ip)
-    expect(session.response.body.user.emailVerified).toBe(true)
+    // As rotas de confirmação deixaram de existir.
+    await request(app()).post('/api/v1/auth/verify-email').send({ token: 'x'.repeat(43) }).expect(404)
+    await request(app()).post('/api/v1/auth/resend-verification').send({ email: 'no-confirm@example.com' }).expect(404)
   })
 
-  it('rejects expired links and rate-limits resends per account without revealing accounts', async () => {
-    const { id } = await h.registerUnverified('resend@example.com')
-    const first = h.latestToken('resend@example.com', verificationSubject)!
-    h.db.prepare("UPDATE email_verifications SET expires_at = '2000-01-01T00:00:00.000Z' WHERE user_id = ?").run(id)
-    await request(app()).post('/api/v1/auth/verify-email').send({ token: first }).expect(400)
-
-    const count = () =>
-      (h.db.prepare('SELECT COUNT(*) AS total FROM mail_outbox WHERE to_email = ? AND subject = ?').get('resend@example.com', verificationSubject) as { total: number }).total
-    const generic = await request(app()).post('/api/v1/auth/resend-verification').set('X-Forwarded-For', h.nextIp()).send({ email: 'resend@example.com' }).expect(202)
-    expect(count()).toBe(1) // dentro do intervalo mínimo de um minuto
-    const unknown = await request(app()).post('/api/v1/auth/resend-verification').set('X-Forwarded-For', h.nextIp()).send({ email: 'nobody@example.com' }).expect(202)
-    expect(unknown.body.message).toBe(generic.body.message)
-
-    h.db.prepare("UPDATE email_verifications SET created_at = datetime('now', '-2 minutes') WHERE user_id = ?").run(id)
-    await request(app()).post('/api/v1/auth/resend-verification').set('X-Forwarded-For', h.nextIp()).send({ email: 'RESEND@example.com' }).expect(202)
-    expect(count()).toBe(2)
-    const second = h.latestToken('resend@example.com', verificationSubject)!
-    expect(second).not.toBe(first)
-    await request(app()).post('/api/v1/auth/verify-email').send({ token: second }).expect(200)
-
-    // Limite diário: cinco links por conta em 24 horas.
-    const { id: other } = await h.registerUnverified('daily@example.com')
-    h.db.prepare("UPDATE email_verifications SET created_at = datetime('now', '-2 hours') WHERE user_id = ?").run(other)
-    for (let index = 0; index < 4; index += 1) {
-      h.db.prepare("INSERT INTO email_verifications (user_id, token_hash, expires_at, created_at) VALUES (?, ?, '2999-01-01T00:00:00.000Z', datetime('now', '-1 hour'))").run(other, `daily-${index}`)
-    }
-    const before = (h.db.prepare('SELECT COUNT(*) AS total FROM mail_outbox WHERE to_email = ?').get('daily@example.com') as { total: number }).total
-    await request(app()).post('/api/v1/auth/resend-verification').set('X-Forwarded-For', h.nextIp()).send({ email: 'daily@example.com' }).expect(202)
-    expect((h.db.prepare('SELECT COUNT(*) AS total FROM mail_outbox WHERE to_email = ?').get('daily@example.com') as { total: number }).total).toBe(before)
+  it('refuses a registration posted from an untrusted browser origin (CSRF)', async () => {
+    await request(app())
+      .post('/api/v1/auth/register')
+      .set('X-Forwarded-For', h.nextIp())
+      .set('Origin', 'https://evil.example')
+      .send({ name: 'Pessoa Forjada', email: 'csrf-register@example.com', password: userPassword, privacyTermsAccepted: true })
+      .expect(403)
+    expect(h.db.prepare('SELECT 1 FROM users WHERE email = ?').get('csrf-register@example.com')).toBeUndefined()
   })
 
   it('treats a completed password reset as proof of ownership', async () => {
-    const { ip } = await h.registerUnverified('reset-verifies@example.com')
+    const { ip } = await h.register('reset-verifies@example.com')
     await request(app()).post('/api/v1/auth/forgot-password').set('X-Forwarded-For', ip).send({ email: 'reset-verifies@example.com' }).expect(202)
     const token = h.latestToken('reset-verifies@example.com', resetSubject)!
     await request(app()).post('/api/v1/auth/reset-password').send({ token, password: 'Owner@Reset123' }).expect(200)
     const session = await h.login('reset-verifies@example.com', 'Owner@Reset123', ip)
     expect(session.response.body.user.emailVerified).toBe(true)
-    // O link de confirmação pendente deixa de valer.
-    await request(app()).post('/api/v1/auth/verify-email').send({ token: h.latestToken('reset-verifies@example.com', verificationSubject)! }).expect(400)
   })
 
-  it('invalidates the unproven password when the real owner links Google to a squatted address', async () => {
+  it('invalidates the unproven password and its sessions when the real owner links Google to a squatted address', async () => {
     const env = envModule.env as { GOOGLE_CLIENT_ID?: string }
     env.GOOGLE_CLIENT_ID = 'client-id.apps.googleusercontent.com'
     const { googleVerifier } = await import('../src/integrations/google.js')
     vi.spyOn(googleVerifier, 'verify').mockResolvedValue({ sub: 'google-owner', email: 'squatted@example.com', name: 'Dona real', emailVerified: true })
     try {
-      const { ip } = await h.registerUnverified('squatted@example.com', 'Squatter@123')
+      const squatter = await h.register('squatted@example.com', 'Squatter@123')
       const linked = await request(app()).post('/api/v1/auth/google').send({ credential: 'google-credential-token-value' }).expect(200)
       expect(linked.body.user.emailVerified).toBe(true)
-      await request(app()).post('/api/v1/auth/login').set('X-Forwarded-For', ip).send({ email: 'squatted@example.com', password: 'Squatter@123' }).expect(401)
+      await request(app()).post('/api/v1/auth/login').set('X-Forwarded-For', squatter.ip).send({ email: 'squatted@example.com', password: 'Squatter@123' }).expect(401)
+      await request(app()).post('/api/v1/auth/refresh').set('Cookie', squatter.cookie).expect(401)
       const audit = h.db.prepare("SELECT metadata FROM audit_logs WHERE action = 'auth.google_linked' ORDER BY id DESC").get() as { metadata: string }
       expect(JSON.parse(audit.metadata)).toEqual({ replacedUnverifiedPassword: true })
 
@@ -224,21 +198,12 @@ describe('SEC-03 e-mail ownership is confirmed before a password account operate
     }
   })
 
-  it('stops sessions of accounts that are not verified (policy for legacy accounts)', async () => {
-    const session = await h.register('legacy-session@example.com')
-    h.db.prepare('UPDATE users SET email_verified_at = NULL WHERE id = ?').run(session.id)
-    const me = await request(app()).get('/api/v1/auth/me').set(bearer(session.token)).expect(403)
-    expect(me.body.details).toEqual({ code: 'email_unverified' })
-    await request(app()).post('/api/v1/auth/refresh').set('Cookie', session.cookie).expect(403)
-    const active = h.db.prepare('SELECT COUNT(*) AS total FROM refresh_tokens WHERE user_id = ? AND revoked_at IS NULL').get(session.id) as { total: number }
-    expect(active.total).toBe(0)
-  })
-
   it('serves test links only through the guarded sink (loopback, .test recipients, test env)', async () => {
-    await h.registerUnverified('sink.person@example.test')
-    const sink = await request(app()).get('/api/v1/__test__/mail/latest').query({ to: 'sink.person@example.test', kind: 'verification' }).expect(200)
-    expect(sink.body.link).toMatch(/\/verify-email#token=/)
-    await request(app()).get('/api/v1/__test__/mail/latest').query({ to: 'person@example.com', kind: 'verification' }).expect(422)
+    await h.register('sink.person@example.test')
+    await request(app()).post('/api/v1/auth/forgot-password').set('X-Forwarded-For', h.nextIp()).send({ email: 'sink.person@example.test' }).expect(202)
+    const sink = await request(app()).get('/api/v1/__test__/mail/latest').query({ to: 'sink.person@example.test', kind: 'reset' }).expect(200)
+    expect(sink.body.link).toMatch(/\/reset-password#token=/)
+    await request(app()).get('/api/v1/__test__/mail/latest').query({ to: 'person@example.com', kind: 'reset' }).expect(422)
   })
 })
 

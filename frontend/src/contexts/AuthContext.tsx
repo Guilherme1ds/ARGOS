@@ -32,8 +32,8 @@ export type UpdateProfilePayload = {
   notificationPreferences?: Partial<NotificationPreferences>
 }
 
-/** Resultado do cadastro: por senha, a conta só entra depois de confirmar o e-mail. */
-export type RegisterResult = { verificationRequired: boolean; message: string }
+/** Resultado do cadastro. Por senha, a conta já entra (a sessão é aberta aqui); a solicitação de acesso traz a explicação. */
+export type RegisterResult = { message: string }
 
 type AuthContextValue = {
   user: User | null
@@ -42,7 +42,6 @@ type AuthContextValue = {
   login: (email: string, password: string) => Promise<void>
   loginWithGoogle: (credential: string, privacyTermsAccepted?: boolean) => Promise<void>
   register: (payload: RegisterPayload) => Promise<RegisterResult>
-  resendVerification: (email: string) => Promise<string>
   updateProfile: (payload: UpdateProfilePayload) => Promise<User>
   logout: () => Promise<void>
   changePassword: (currentPassword: string, newPassword: string) => Promise<string>
@@ -125,17 +124,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   async function register(payload: RegisterPayload): Promise<RegisterResult> {
     const response = await api.post('/auth/register', payload)
-    // Compatível com servidores antigos que ainda devolviam a sessão no cadastro.
+    // Cadastro por senha devolve a sessão, como o login (não há confirmação de e-mail).
     if (response.data.token) {
       setAccessToken(response.data.token)
       setUser(response.data.user)
+      clearAllItemDrafts(response.data.user.id)
     }
-    return { verificationRequired: Boolean(response.data.verificationRequired), message: String(response.data.message ?? '') }
-  }
-
-  async function resendVerification(email: string) {
-    const response = await api.post('/auth/resend-verification', { email })
-    return String(response.data.message ?? '')
+    return { message: String(response.data.message ?? '') }
   }
 
   async function updateProfile(payload: UpdateProfilePayload) {
@@ -179,7 +174,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const value = useMemo(
-    () => ({ user, checkingSession, isAuthenticated: Boolean(user), login, loginWithGoogle, register, resendVerification, updateProfile, logout, changePassword, deleteAccount, reloadUser }),
+    () => ({ user, checkingSession, isAuthenticated: Boolean(user), login, loginWithGoogle, register, updateProfile, logout, changePassword, deleteAccount, reloadUser }),
     [checkingSession, user],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

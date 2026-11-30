@@ -23,6 +23,14 @@ function navClass(name: string) {
 }
 
 function pageHeader(pathname: string): PageHeader {
+  if (pathname === '/') {
+    return {
+      eyebrow: msg('Início'),
+      title: msg('Mural de achados e perdidos'),
+      description: msg('Os casos mais recentes. Acompanhe, envie pistas ou reivindique sem expor seus contatos.'),
+    }
+  }
+
   if (pathname === '/items') {
     return {
       eyebrow: msg('Consulta pública'),
@@ -179,7 +187,6 @@ function documentTitle(pathname: string, header: PageHeader) {
   if (pathname === '/') return t('ARGOS - Achados e perdidos')
   if (pathname === '/login') return `${t('Entrar')} · ARGOS`
   if (pathname === '/reset-password') return `${t('Redefinir senha')} · ARGOS`
-  if (pathname === '/verify-email') return `${t('Confirmar e-mail')} · ARGOS`
   return `${t(header.title)} · ARGOS`
 }
 
@@ -206,7 +213,6 @@ export function Layout() {
   const location = useLocation()
   const navigate = useNavigate()
   const config = useAppConfig()
-  const isFeed = location.pathname === '/'
   const header = pageHeader(location.pathname)
   const [unreadCount, setUnreadCount] = useState(0)
   const [unreadChat, setUnreadChat] = useState(0)
@@ -279,8 +285,8 @@ export function Layout() {
   }
 
   return (
-    <div className={`shell ${isFeed ? 'ig-shell' : ''}`}>
-      <aside className={`sidebar ${isFeed ? 'ig-sidebar' : ''}`}>
+    <div className="shell">
+      <aside className="sidebar">
         <div className="brand">
           <img src={logo} alt="ARGOS" />
           <div>
@@ -319,20 +325,18 @@ export function Layout() {
           <button className="primary sidebar-auth-action" onClick={() => navigate('/login')}>{t('Entrar')}</button>
         )}
       </aside>
-      <main className={isFeed ? 'feed-main' : undefined}>
-        {!isFeed && (
-          <header className="topbar page-topbar">
-            <div>
-              <span className="eyebrow">{t(header.eyebrow)}</span>
-              <h1>{t(header.title)}</h1>
-              <p>{t(header.description)}</p>
-            </div>
-            <Link className="user-pill" to={user ? '/profile' : '/login'}>
-              {apiAssetUrl(user?.avatarUrl) ? <UploadImage className="pill-avatar" url={user?.avatarUrl} loading="eager" /> : <UserRound size={18} />}
-              {user?.name ?? t('Visitante')}
-            </Link>
-          </header>
-        )}
+      <main>
+        <header className="topbar page-topbar">
+          <div>
+            <span className="eyebrow">{t(header.eyebrow)}</span>
+            <h1>{t(header.title)}</h1>
+            <p>{t(header.description)}</p>
+          </div>
+          <Link className="user-pill" to={user ? '/profile' : '/login'}>
+            {apiAssetUrl(user?.avatarUrl) ? <UploadImage className="pill-avatar" url={user?.avatarUrl} loading="eager" /> : <UserRound size={18} />}
+            {user?.name ?? t('Visitante')}
+          </Link>
+        </header>
         <PageErrorBoundary resetKey={location.pathname}>
           <Suspense fallback={<PageFallback />}>
             <Outlet />

@@ -44,35 +44,14 @@ void main() {
       const password = 'Only-For-Disposable-Test1';
       for (final entry in [(owner, 'owner'), (claimant, 'claimant')]) {
         final email = '${entry.$2}.$stamp@example.test';
-        final created = await entry.$1.dio.post<Map<String, dynamic>>(
-          '/auth/register',
-          data: {
-            'name': 'Mobile ${entry.$2}',
-            'email': email,
-            'password': password,
-            'privacyTermsAccepted': true,
-          },
-        );
-        expect(created.statusCode, 201);
-        expect(created.data?['verificationRequired'], isTrue);
-        // Sem confirmar o e-mail, a senha correta não abre sessão.
-        await expectLater(
-          entry.$1.authenticate('/auth/login', {
-            'email': email,
-            'password': password,
-          }),
-          throwsA(
-            isA<DioException>().having(
-              (error) => apiErrorCode(error),
-              'code',
-              'email_unverified',
-            ),
-          ),
-        );
-        await entry.$1.dio.post<void>(
-          '/auth/verify-email',
-          data: {'token': await mailToken(email, 'verification')},
-        );
+        // O cadastro já abre a sessão: não há confirmação de e-mail.
+        await entry.$1.authenticate('/auth/register', {
+          'name': 'Mobile ${entry.$2}',
+          'email': email,
+          'password': password,
+          'privacyTermsAccepted': true,
+        });
+        // A senha cadastrada também abre uma sessão nova pelo login.
         await entry.$1.authenticate('/auth/login', {
           'email': email,
           'password': password,

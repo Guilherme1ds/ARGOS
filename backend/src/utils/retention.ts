@@ -12,7 +12,6 @@ export type RetentionReport = {
   emailVerifications: number
   accessRequests: number
   auditLogs: number
-  unverifiedAccounts: number
   claimProofs: number
   notifications: number
   conversations: number
@@ -28,8 +27,8 @@ type RunOptions = { trigger?: 'schedule' | 'manual'; actorId?: number | null }
  * Rotina automática de retenção e eliminação (Sprint 8, ver docs/operacao.md). Roda de hora em hora e sob
  * demanda pela administração. Cada categoria tem prazo próprio em dias (0 desliga aquela categoria):
  * - dados operacionais (e-mails, tokens, solicitações de acesso, convites vencidos);
- * - dados pessoais com prazo: contas nunca confirmadas e sem atividade, provas de reivindicações encerradas,
- *   notificações lidas, conversas de casos encerrados e o registro das decisões automáticas de moderação;
+ * - dados pessoais com prazo: provas de reivindicações encerradas, notificações lidas, conversas de casos
+ *   encerrados e o registro das decisões automáticas de moderação;
  * - auditoria só é apagada quando AUDIT_LOG_RETENTION_DAYS > 0 (decisão do responsável).
  * A execução fica registrada em `retention_runs` quando remove algo ou quando é manual.
  */
@@ -41,7 +40,6 @@ export function runRetentionPurge(now = new Date(), options: RunOptions = {}): R
     emailVerifications: 0,
     accessRequests: 0,
     auditLogs: 0,
-    unverifiedAccounts: 0,
     claimProofs: 0,
     notifications: 0,
     conversations: 0,
@@ -70,33 +68,6 @@ export function runRetentionPurge(now = new Date(), options: RunOptions = {}): R
     report.accessRequests = db
       .prepare("DELETE FROM access_requests WHERE status IN ('approved', 'rejected') AND reviewed_at IS NOT NULL AND reviewed_at < ?")
       .run(cutoff(env.ACCESS_REQUEST_RETENTION_DAYS, now)).changes
-  }
-
-  if (env.UNVERIFIED_ACCOUNT_RETENTION_DAYS > 0) {
-    // Cadastro que nunca confirmou o e-mail não consegue entrar: sem nenhuma atividade ligada, a conta é eliminada.
-    // Contas anonimizadas (bloqueadas) e contas com casos, reivindicações, fotos ou vínculos ficam de fora.
-    const candidates = db
-      .prepare(
-        `SELECT id FROM users
-         WHERE email_verified_at IS NULL AND google_sub IS NULL AND status = 'active' AND role IN ('citizen', 'user')
-           AND created_at < ?
-           AND NOT EXISTS (SELECT 1 FROM items WHERE items.owner_id = users.id)
-           AND NOT EXISTS (SELECT 1 FROM claims WHERE claims.claimant_id = users.id)
-           AND NOT EXISTS (SELECT 1 FROM comments WHERE comments.user_id = users.id)
-           AND NOT EXISTS (SELECT 1 FROM uploads WHERE uploads.user_id = users.id)
-           AND NOT EXISTS (SELECT 1 FROM item_history WHERE item_history.actor_id = users.id)
-           AND NOT EXISTS (SELECT 1 FROM organization_members WHERE organization_members.user_id = users.id)
-         LIMIT 500`,
-      )
-      .all(cutoff(env.UNVERIFIED_ACCOUNT_RETENTION_DAYS, now)) as Array<{ id: number }>
-    const remove = db.prepare('DELETE FROM users WHERE id = ?')
-    for (const candidate of candidates) {
-      try {
-        report.unverifiedAccounts += remove.run(candidate.id).changes
-      } catch {
-        // Algum vínculo não previsto impede a remoção: a conta fica para análise manual, sem interromper a rotina.
-      }
-    }
   }
 
   if (env.CLAIM_PROOF_RETENTION_DAYS > 0) {

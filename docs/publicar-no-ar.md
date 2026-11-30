@@ -93,7 +93,8 @@ firewall próprio no painel, libere as portas **80** e **443** (TCP e UDP).
 1. Abra `https://seu-dominio/health/ready`: deve mostrar `"status":"ready"`.
 2. Entre com o e-mail e a senha mostrados pelo instalador; troque a senha em **Configurações › Segurança**.
 3. **Administração › Testar e-mail**: a mensagem precisa chegar na sua caixa.
-4. Crie uma conta comum com outro e-mail: o link de confirmação deve chegar e abrir no celular.
+4. Crie uma conta comum com outro e-mail: ela já entra, sem e-mail de confirmação. Saia e use "Esqueci minha senha"
+   com esse e-mail: o link deve chegar e abrir no celular.
 5. Publique um caso com foto e compartilhe o link no WhatsApp: a prévia mostra título e foto.
 6. Siga o checklist de homologação em [`docs/operacao.md`](operacao.md), seção 7.
 

@@ -44,7 +44,7 @@ flutter analyze
 flutter test
 ```
 
-A suíte padrão testa sessão, concorrência, rascunhos, busca, formulários, layout e os fluxos de autenticação (cadastro com confirmação pendente, reenvio, login não confirmado, recuperação de senha) com respostas controladas. `live_api_test.dart` é ignorado por padrão porque cria dados em uma API real.
+A suíte padrão testa sessão, concorrência, rascunhos, busca, formulários, layout e os fluxos de autenticação (cadastro que já abre a sessão, conta bloqueada, recuperação de senha) com respostas controladas. `live_api_test.dart` é ignorado por padrão porque cria dados em uma API real.
 
 Teste HTTP contra uma API **descartável** (sobe a API com banco/uploads temporários, `.env` ignorado, integrações desligadas e a caixa de e-mails de teste; remove a pasta ao final):
 
@@ -52,7 +52,7 @@ Teste HTTP contra uma API **descartável** (sobe a API com banco/uploads tempor�
 node tool/run_live_api_test.mjs
 ```
 
-Para o teste de interface no Android, suba uma API descartável manualmente, em outro terminal a partir de `backend` (o cadastro exige confirmar o e-mail; a caixa de teste só funciona com `NODE_ENV=test`, conexões locais e destinatários `.test`):
+Para o teste de interface no Android, suba uma API descartável manualmente, em outro terminal a partir de `backend`:
 
 ```powershell
 $testDir = Join-Path ([System.IO.Path]::GetTempPath()) ('argos-mobile-test-' + [guid]::NewGuid().ToString('N'))
@@ -79,7 +79,7 @@ flutter test integration_test/mobile_journey_test.dart -d emulator-5554 --dart-d
 
 ### Autenticação no app
 
-- Cadastro por senha não abre sessão: o app mostra que o link de confirmação foi enviado e oferece "Reenviar e-mail de confirmação" (também quando o login é recusado por e-mail não confirmado).
+- Cadastro por senha já entra na conta: a API devolve a sessão como no login, sem e-mail de confirmação.
 - "Esqueci minha senha" pede o link pela API; a nova senha é criada na página web aberta pelo link do e-mail (o app não recebe nem guarda o token). Depois, a pessoa entra no app normalmente.
 - Login com Google não existe no app (exige OAuth nativo por plataforma). Contas criadas com Google na web definem uma senha por "Esqueci minha senha".
 - Com CAPTCHA (Turnstile) ligado no servidor, cadastro e recuperação pelo app recebem 422: o app não renderiza o desafio.

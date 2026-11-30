@@ -7,7 +7,6 @@ import type Database from 'better-sqlite3'
 
 export const adminPassword = 'Admin@Harness-2026'
 export const userPassword = 'Password@123'
-export const verificationSubject = 'Confirme seu e-mail no ARGOS'
 export const resetSubject = 'Redefinição de senha'
 
 export type Harness = Awaited<ReturnType<typeof startHarness>>
@@ -68,26 +67,20 @@ export async function startHarness(name: string, extraEnv: Record<string, string
     return mail ? /#token=([\w-]+)/.exec(mail.body)?.[1] : undefined
   }
 
-  async function registerUnverified(email: string, password = userPassword) {
+  async function login(email: string, password = userPassword, ip = nextIp()) {
+    const response = await request(app).post('/api/v1/auth/login').set('X-Forwarded-For', ip).send({ email, password }).expect(200)
+    return { token: response.body.token as string, id: response.body.user.id as number, cookie: refreshCookie(response), response }
+  }
+
+  /** Cadastro por senha: a resposta já traz a sessão (não há confirmação de e-mail). */
+  async function register(email: string, password = userPassword) {
     const ip = nextIp()
     const response = await request(app)
       .post('/api/v1/auth/register')
       .set('X-Forwarded-For', ip)
       .send({ name: `Pessoa ${email.split('@')[0]}`, email, password, privacyTermsAccepted: true })
       .expect(201)
-    return { ip, id: Number(response.body.userId), response }
-  }
-
-  async function login(email: string, password = userPassword, ip = nextIp()) {
-    const response = await request(app).post('/api/v1/auth/login').set('X-Forwarded-For', ip).send({ email, password }).expect(200)
-    return { token: response.body.token as string, id: response.body.user.id as number, cookie: refreshCookie(response), response }
-  }
-
-  async function register(email: string, password = userPassword) {
-    const { ip } = await registerUnverified(email, password)
-    const token = latestToken(email, verificationSubject)!
-    await request(app).post('/api/v1/auth/verify-email').set('X-Forwarded-For', ip).send({ token }).expect(200)
-    return login(email, password, ip)
+    return { ip, token: response.body.token as string, id: response.body.user.id as number, cookie: refreshCookie(response), response }
   }
 
   const admin = await login('admin@argos.local', adminPassword)
@@ -118,5 +111,5 @@ export async function startHarness(name: string, extraEnv: Record<string, string
     }
   }
 
-  return { app, db, root, admin, nextIp, latestToken, registerUnverified, register, login, createItem, cleanup }
+  return { app, db, root, admin, nextIp, latestToken, register, login, createItem, cleanup }
 }

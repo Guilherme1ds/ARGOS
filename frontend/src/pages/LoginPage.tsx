@@ -5,14 +5,14 @@ import { GoogleSignInButton } from '../components/GoogleSignInButton'
 import { TurnstileWidget, type TurnstileHandle } from '../components/TurnstileWidget'
 import { useAuth } from '../contexts/AuthContext'
 import { msg, useI18n } from '../i18n'
-import { api, apiError, apiErrorCode } from '../services/api'
+import { api, apiError } from '../services/api'
 import { useAppConfig } from '../services/config'
 
 // Usado só se o servidor não mandar a explicação (versões antigas da API).
 const accessRequestFallback = msg('Solicitação enviada para aprovação.')
 
 export function LoginPage() {
-  const { login, register, loginWithGoogle, resendVerification } = useAuth()
+  const { login, register, loginWithGoogle } = useAuth()
   const { t } = useI18n()
   const config = useAppConfig()
   const navigate = useNavigate()
@@ -27,9 +27,6 @@ export function LoginPage() {
   )
   const [messageType, setMessageType] = useState<'success' | 'error'>('success')
   const [submitting, setSubmitting] = useState(false)
-  // E-mail com confirmação pendente: mostra a opção de reenviar o link.
-  const [pendingVerificationEmail, setPendingVerificationEmail] = useState('')
-  const [resending, setResending] = useState(false)
   const [captchaToken, setCaptchaToken] = useState('')
   // Conta nova pelo Google: guarda a credencial até a pessoa aceitar os termos de privacidade.
   const [pendingGoogleCredential, setPendingGoogleCredential] = useState('')
@@ -87,21 +84,15 @@ export function LoginPage() {
       }
       if (mode === 'login') await login(form.email, form.password)
       if (mode === 'register') {
+        // Sem confirmação de e-mail: o cadastro já abre a sessão e segue para o destino, como o login.
         // A versão do resumo de privacidade aceita é a vigente no servidor.
-        const result = await register({
+        await register({
           name: form.name,
           email: form.email,
           password: form.password,
           privacyTermsAccepted: form.privacyTermsAccepted,
           captchaToken: captchaToken || undefined,
         })
-        if (result.verificationRequired) {
-          setPendingVerificationEmail(form.email)
-          setMode('login')
-          setForm((current) => ({ ...current, password: '' }))
-          setMessage(t(result.message || 'Conta criada. Enviamos um link de confirmação para o seu e-mail; confirme para entrar.'))
-          return
-        }
       }
       if (mode === 'access') {
         // Pedido institucional não define senha: a explicação dos próximos passos vem do servidor.
@@ -114,7 +105,6 @@ export function LoginPage() {
     } catch (error) {
       setMessageType('error')
       setMessage(apiError(error))
-      if (apiErrorCode(error) === 'email_unverified') setPendingVerificationEmail(form.email)
     } finally {
       setSubmitting(false)
       // Cada token do Turnstile vale para uma única verificação.
@@ -122,26 +112,10 @@ export function LoginPage() {
     }
   }
 
-  async function resend() {
-    if (!pendingVerificationEmail || resending) return
-    setResending(true)
-    try {
-      const response = await resendVerification(pendingVerificationEmail)
-      setMessageType('success')
-      setMessage(t(response))
-    } catch (error) {
-      setMessageType('error')
-      setMessage(apiError(error))
-    } finally {
-      setResending(false)
-    }
-  }
-
   function switchMode(next: typeof mode) {
     setMode(next)
     setMessage('')
     setPendingGoogleCredential('')
-    setPendingVerificationEmail('')
   }
 
   const showCredentialFields = !pendingGoogleCredential
@@ -208,14 +182,6 @@ export function LoginPage() {
                     : t('Enviar')}
           </button>
           {message && <p className={`message ${messageType}`} role={messageType === 'error' ? 'alert' : 'status'} aria-live={messageType === 'success' ? 'polite' : undefined}>{message}</p>}
-          {pendingVerificationEmail && mode === 'login' && (
-            <div className="verification-pending">
-              <p className="privacy-note">{t('Não recebeu? Confira a caixa de spam ou peça um novo link (até 1 por minuto).')}</p>
-              <button type="button" className="ghost light" onClick={() => void resend()} disabled={resending}>
-                {resending ? t('Aguarde...') : t('Reenviar e-mail de confirmação')}
-              </button>
-            </div>
-          )}
           {googleClientId && (mode === 'login' || mode === 'register') && !pendingGoogleCredential && (
             <>
               <span className="auth-divider">{t('ou')}</span>

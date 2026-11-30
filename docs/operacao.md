@@ -89,8 +89,6 @@ O que muda nos dados existentes:
 - E-mails digitados em logins falhos e pedidos de acesso na auditoria viram pseudônimos (`email:<hash>`).
 - Denúncias antigas (eventos `item.reported`) entram na nova fila como abertas.
 - Pares de correspondência existentes são marcados como já notificados.
-- Contas criadas por senha sem `email_verified_at` passam a ter de confirmar o e-mail no próximo login
-  (avise os usuários antes do deploy).
 
 ### Atualização das Sprints 5 a 8 (v4 → v8)
 
@@ -109,7 +107,20 @@ Nada existente é alterado: casos ficam sem espaço até alguém ligá-los. O av
 versão `2026-11-16` (conversas e custódia); quem aceitou a anterior vê o pedido de novo aceite, sem bloqueio.
 Contas com papel `org_admin`/`space_manager` gravado em `users.role` continuam com permissões de cidadão: o alcance de
 gestão vem só de convite aceito (vínculo). Depois do deploy, a primeira execução da retenção aplica os prazos novos
-(ex.: contas nunca confirmadas há mais de 30 dias e sem atividade são eliminadas).
+(ex.: notificações lidas há mais de 180 dias são eliminadas).
+
+### Cadastro sem confirmação de e-mail
+
+Não há migração de banco: o esquema continua na versão 8.
+
+- O cadastro por senha já abre a sessão e nenhum e-mail de confirmação é enviado. As rotas
+  `POST /auth/verify-email` e `POST /auth/resend-verification` e a página `/verify-email` deixaram de existir;
+  links de confirmação já enviados param de funcionar, e as contas que esperavam confirmação entram normalmente.
+- `email_verified_at` só registra que o endereço foi comprovado (login pelo Google ou redefinição de senha pelo
+  link enviado a ele). Se alguém entrar pelo Google com o e-mail de uma conta ainda não comprovada, a senha dessa
+  conta e as sessões abertas com ela deixam de valer: quem cadastrou o e-mail de outra pessoa perde o acesso.
+- `EMAIL_VERIFICATION_TTL_HOURS` e `UNVERIFIED_ACCOUNT_RETENTION_DAYS` não são mais lidas e podem sair do `.env`.
+  A retenção deixou de eliminar contas sem e-mail comprovado.
 
 ### Rollback
 
@@ -161,11 +172,10 @@ e a serem aprovados pelo responsável pela privacidade:
 
 | Dado | Regra padrão | Variável |
 |---|---|---|
-| Corpo de e-mails (links de confirmação/senha) | apagado ao enviar, falhar definitivamente ou expirar | — |
+| Corpo de e-mails com links (senha e convites) | apagado ao enviar, falhar definitivamente ou expirar | — |
 | Registro de e-mails processados (destinatário, assunto, status) | 30 dias | `MAIL_OUTBOX_RETENTION_DAYS` |
-| Links de confirmação e de senha usados ou vencidos | 30 dias | `AUTH_TOKEN_RETENTION_DAYS` |
+| Links de senha e convites usados ou vencidos | 30 dias | `AUTH_TOKEN_RETENTION_DAYS` |
 | Solicitações de acesso já avaliadas | 180 dias | `ACCESS_REQUEST_RETENTION_DAYS` |
-| Contas que nunca confirmaram o e-mail, sem nenhuma atividade | 30 dias | `UNVERIFIED_ACCOUNT_RETENTION_DAYS` |
 | Texto de provas e mensagens de reivindicações encerradas (recusadas, canceladas ou de casos devolvidos) | 180 dias após encerrar | `CLAIM_PROOF_RETENTION_DAYS` |
 | Notificações já lidas | 180 dias após a leitura | `NOTIFICATION_RETENTION_DAYS` |
 | Conversas encerradas ou de casos devolvidos, sem movimento | 180 dias | `CHAT_RETENTION_DAYS` |
@@ -239,7 +249,7 @@ gesto que comprova o resultado; registre data, versão e quem executou.
       `Secure`, `SameSite=Lax`, `Path=/api`, e nada de token em `localStorage`.
 - [ ] **CSRF/Origin**: `curl -sS -X POST https://<dominio>/api/v1/auth/refresh -H 'Origin: https://site-falso.example'`
       responde 403; sem `Origin` (app nativo) responde 401 sem cookie.
-- [ ] **Links diretos (SPA)**: abrir `https://<dominio>/items/1` e um link de confirmação de e-mail recebido; ambos
+- [ ] **Links diretos (SPA)**: abrir `https://<dominio>/items/1` e um link de redefinição de senha recebido; ambos
       carregam a página (o proxy devolve `index.html` para rotas do frontend).
 - [ ] **Proxy e IP real**: `TRUST_PROXY` com o número de saltos correto; nos logs aparece o IP do cliente, não o do
       proxy. A API (porta 3333) **não** responde de fora do servidor (`curl http://<ip-publico>:3333/health/live` falha).

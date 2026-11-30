@@ -596,10 +596,10 @@ describe('Sprint 7 - custody chain and advanced search', () => {
 })
 
 describe('Sprint 8 - retention, observability and alerts', () => {
-  it('purges unverified accounts, redacts closed claim proofs and old read notifications, and records the run', async () => {
-    const stale = await h.registerUnverified('nunca.confirmou@example.com')
-    h.db.prepare("UPDATE users SET created_at = datetime('now', '-40 days') WHERE id = ?").run(stale.id)
-    const recent = await h.registerUnverified('confirma.depois@example.com')
+  it('redacts closed claim proofs and old read notifications, keeps idle accounts and records the run', async () => {
+    // Conta antiga sem atividade e sem e-mail comprovado não é eliminada: o cadastro não exige confirmação.
+    const idle = await h.register('conta.parada@example.com')
+    h.db.prepare("UPDATE users SET created_at = datetime('now', '-400 days') WHERE id = ?").run(idle.id)
 
     const owner = await h.register('retencao.dono@example.com')
     const claimant = await h.register('retencao.claim@example.com')
@@ -612,16 +612,16 @@ describe('Sprint 8 - retention, observability and alerts', () => {
 
     await request(app()).post('/api/v1/admin/retention/run').set(bearer(owner.token)).expect(403)
     const run = await request(app()).post('/api/v1/admin/retention/run').set(bearer(h.admin.token)).expect(200)
-    expect(run.body.report).toMatchObject({ unverifiedAccounts: 1, claimProofs: 1 })
+    expect(run.body.report).toMatchObject({ claimProofs: 1 })
+    expect(run.body.report).not.toHaveProperty('unverifiedAccounts')
     expect(run.body.report.notifications).toBeGreaterThanOrEqual(1)
-    expect(h.db.prepare('SELECT id FROM users WHERE id = ?').get(stale.id)).toBeUndefined()
-    expect(h.db.prepare('SELECT id FROM users WHERE id = ?').get(recent.id)).toBeTruthy()
+    expect(h.db.prepare('SELECT id FROM users WHERE id = ?').get(idle.id)).toBeTruthy()
     expect(h.db.prepare('SELECT proof_details FROM claims WHERE id = ?').get(claim.body.id)).toEqual({ proof_details: '[removido após o prazo de retenção]' })
     expect(count('SELECT COUNT(*) AS total FROM notifications WHERE user_id = ?', owner.id)).toBe(0)
 
     const status = await request(app()).get('/api/v1/admin/retention').set(bearer(h.admin.token)).expect(200)
     expect(status.body.lastRun).toMatchObject({ trigger: 'manual' })
-    expect(status.body.runs[0]).toMatchObject({ trigger: 'manual', report: expect.objectContaining({ unverifiedAccounts: 1 }) })
+    expect(status.body.runs[0]).toMatchObject({ trigger: 'manual', report: expect.objectContaining({ claimProofs: 1 }) })
     expect(status.body.rules.map((rule: { data: string }) => rule.data)).toEqual(expect.arrayContaining(['Provas e mensagens de reivindicações já encerradas']))
   })
 

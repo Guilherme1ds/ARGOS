@@ -13,11 +13,13 @@ paths:
       tags:
         - Auth
       security: []
-      summary: Cria uma conta (pendente de confirmação de e-mail) ou solicita acesso institucional.
+      summary: Cria uma conta e já emite sessão, ou solicita acesso institucional.
       description: |
-        Cadastro por senha cria a conta sem e-mail verificado e **não** emite sessão: um link de uso único
-        (válido por `EMAIL_VERIFICATION_TTL_HOURS`, padrão 24 h) é enviado ao e-mail. Login só funciona após
-        `POST /auth/verify-email`. A versão do aviso de privacidade gravada é sempre a do servidor; se o cliente
+        Cadastro por senha não exige confirmação de e-mail: a conta nasce ativa e a resposta já traz a sessão,
+        como no login. O endereço só passa a contar como comprovado (`emailVerified`) depois de um login pelo
+        Google ou de uma redefinição de senha pelo link enviado a ele; se o mesmo e-mail entrar pelo Google, a
+        senha cadastrada sem comprovação e as sessões abertas com ela deixam de valer.
+        A versão do aviso de privacidade gravada é sempre a do servidor; se o cliente
         enviar `privacyTermsVersion` diferente da vigente, a resposta é 409 `terms_outdated`.
         Com CAPTCHA configurado no servidor, `captchaToken` é obrigatório.
         Solicitação de acesso (`requestAccess: true`) não define senha (o campo é opcional e ignorado nesse caso):
@@ -32,17 +34,28 @@ paths:
               $ref: '#/components/schemas/RegisterRequest'
       responses:
         '201':
-          description: Conta criada; confirmação de e-mail pendente.
+          description: Conta criada e sessão emitida.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: Cookie httpOnly do refresh token.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RegisterResponse'
+                $ref: '#/components/schemas/AuthResponse'
         '202':
           description: Solicitação de acesso registrada como pendente (a resposta inclui `id` e a explicação dos próximos passos).
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/MessageResponse'
+        '403':
+          description: Origin de navegador não autorizado (proteção CSRF).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: E-mail já cadastrado, solicitação já aprovada ou versão do aviso desatualizada (`details.code = terms_outdated`).
           content:
@@ -83,7 +96,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '403':
-          description: Conta bloqueada ou pendente (`details.code = account_inactive`), ou e-mail ainda não confirmado (`details.code = email_unverified`; um novo link é enviado respeitando o limite). O estado da conta só é informado com a senha correta.
+          description: Conta bloqueada ou pendente (`details.code = account_inactive`), ou Origin de navegador não autorizado (proteção CSRF). O estado da conta só é informado com a senha correta.
           content:
             application/json:
               schema:
@@ -124,7 +137,7 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '403':
-          description: Origin de navegador não autorizado (proteção CSRF) ou, no refresh, e-mail não confirmado.
+          description: Origin de navegador não autorizado (proteção CSRF).
           content:
             application/json:
               schema:
@@ -137,7 +150,7 @@ paths:
         '200':
           description: Sessão encerrada.
         '403':
-          description: Origin de navegador não autorizado (proteção CSRF) ou, no refresh, e-mail não confirmado.
+          description: Origin de navegador não autorizado (proteção CSRF).
           content:
             application/json:
               schema:
@@ -1191,71 +1204,6 @@ paths:
           description: Servidor SMTP recusou a conexão.
         '401':
           $ref: '#/components/responses/Unauthorized'
-  /auth/verify-email:
-    post:
-      tags:
-        - Auth
-      security: []
-      summary: Confirma o e-mail com o token recebido (uso único, com expiração). Não emite sessão.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - token
-              properties:
-                token:
-                  type: string
-                  minLength: 20
-                  maxLength: 200
-      responses:
-        '200':
-          description: E-mail confirmado.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MessageResponse'
-        '400':
-          description: Token inválido, já usado ou expirado (`details.code = verification_invalid`).
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '422':
-          $ref: '#/components/responses/ValidationError'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-  /auth/resend-verification:
-    post:
-      tags:
-        - Auth
-      security: []
-      summary: Reenvia o link de confirmação (no máximo 1 por minuto e 5 por dia por conta). Resposta idêntica para qualquer e-mail.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - email
-              properties:
-                email:
-                  type: string
-                  format: email
-      responses:
-        '202':
-          description: Pedido aceito.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/MessageResponse'
-        '422':
-          $ref: '#/components/responses/ValidationError'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
   /privacy/consents:
     post:
       tags:
@@ -3124,8 +3072,8 @@ components:
         details:
           type: object
           description: |
-            Códigos estáveis em `details.code`: `email_unverified` (403), `account_inactive` (403), `terms_required` e
-            `terms_outdated`, `verification_invalid` (400), `publishing_restricted` (403), `content_blocked` (422, regras
+            Códigos estáveis em `details.code`: `account_inactive` (403), `terms_required` e
+            `terms_outdated`, `publishing_restricted` (403), `content_blocked` (422, regras
             automáticas de moderação, com `rule`), `chat_muted` (403, com `until`), `conversation_closed` (409),
             `custody_invalid_transition` (409), `invite_used`/`invite_revoked`/`invite_expired`/`invite_email_mismatch`.
         errors:
@@ -3156,25 +3104,6 @@ components:
       required:
         - message
       properties:
-        message:
-          type: string
-        requestId:
-          type: string
-    RegisterResponse:
-      type: object
-      required:
-        - verificationRequired
-        - message
-      properties:
-        verificationRequired:
-          type: boolean
-          enum:
-            - true
-        email:
-          type: string
-          format: email
-        userId:
-          type: integer
         message:
           type: string
         requestId:
@@ -4040,7 +3969,6 @@ components:
         emailVerifications: { type: integer }
         accessRequests: { type: integer }
         auditLogs: { type: integer }
-        unverifiedAccounts: { type: integer }
         claimProofs: { type: integer }
         notifications: { type: integer }
         conversations: { type: integer }

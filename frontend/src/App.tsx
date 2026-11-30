@@ -25,7 +25,6 @@ const InvitePage = lazy(() => import('./pages/InvitePage').then((module) => ({ d
 const MessagesPage = lazy(() => import('./pages/MessagesPage').then((module) => ({ default: module.MessagesPage })))
 const CustodyPage = lazy(() => import('./pages/CustodyPage').then((module) => ({ default: module.CustodyPage })))
 const ObservabilityPage = lazy(() => import('./pages/ObservabilityPage').then((module) => ({ default: module.ObservabilityPage })))
-const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage').then((module) => ({ default: module.VerifyEmailPage })))
 
 export function App() {
   return (
@@ -37,7 +36,6 @@ export function App() {
         <Route path="/map" element={<MapPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/verify-email" element={<VerifyEmailPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/help" element={<HelpPage />} />
         {/* Pública: mostra o convite e pede login só na hora de aceitar. */}

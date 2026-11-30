@@ -293,14 +293,12 @@ bool _isAuthEndpoint(String path) => [
 /// Códigos estáveis enviados pela API em `details.code`.
 const _serverExplainedCodes = {
   'account_inactive',
-  'email_unverified',
   'publishing_restricted',
   'terms_outdated',
   'terms_required',
-  'verification_invalid',
 };
 
-/// Código de erro da API (ex.: `email_unverified`), quando houver.
+/// Código de erro da API (ex.: `account_inactive`), quando houver.
 String? apiErrorCode(Object error) {
   if (error is! DioException) return null;
   final data = error.response?.data;
@@ -315,7 +313,7 @@ String apiErrorMessage(Object error) {
     final code = error.response?.statusCode;
     final serverCode = apiErrorCode(error);
     final data = error.response?.data;
-    // Situações explicadas pelo servidor (e-mail não confirmado, restrição manual, termos) usam a mensagem dele.
+    // Situações explicadas pelo servidor (conta bloqueada, restrição manual, termos) usam a mensagem dele.
     if (serverCode != null &&
         _serverExplainedCodes.contains(serverCode) &&
         data is Map<String, dynamic> &&

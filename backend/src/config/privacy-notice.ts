@@ -43,11 +43,10 @@ export function retentionSummary(): RetentionRule[] {
   const configured = (data: string, value: number, keptNote: string): RetentionRule =>
     value > 0 ? { data, days: value, note: null } : { data, days: null, note: keptNote }
   return [
-    { data: 'Corpo dos e-mails (links de confirmação e de senha)', days: null, note: 'Apagado logo após o envio ou a expiração do link' },
+    { data: 'Corpo dos e-mails com links (senha e convites)', days: null, note: 'Apagado logo após o envio ou a expiração do link' },
     configured('Registro de e-mails enviados (destinatário e assunto)', env.MAIL_OUTBOX_RETENTION_DAYS, 'Mantido até definição de prazo pelo responsável'),
-    configured('Links de confirmação de e-mail e de redefinição de senha usados ou expirados', env.AUTH_TOKEN_RETENTION_DAYS, 'Mantido até definição de prazo pelo responsável'),
+    configured('Links de redefinição de senha e convites usados ou expirados', env.AUTH_TOKEN_RETENTION_DAYS, 'Mantido até definição de prazo pelo responsável'),
     configured('Solicitações de acesso já avaliadas', env.ACCESS_REQUEST_RETENTION_DAYS, 'Mantido até definição de prazo pelo responsável'),
-    configured('Contas que nunca confirmaram o e-mail e não têm atividade', env.UNVERIFIED_ACCOUNT_RETENTION_DAYS, 'Mantido até definição de prazo pelo responsável'),
     configured('Provas e mensagens de reivindicações já encerradas', env.CLAIM_PROOF_RETENTION_DAYS, 'Mantido até definição de prazo pelo responsável'),
     configured('Notificações já lidas', env.NOTIFICATION_RETENTION_DAYS, 'Mantido até definição de prazo pelo responsável'),
     configured('Conversas encerradas ou de casos já devolvidos', env.CHAT_RETENTION_DAYS, 'Mantido até definição de prazo pelo responsável'),

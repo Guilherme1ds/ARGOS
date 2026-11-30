@@ -36,8 +36,6 @@ declare global {
   }
 }
 
-export const emailUnverifiedMessage = 'Confirme seu e-mail para continuar. Enviamos um link de confirmação para o endereço cadastrado.'
-
 export function signToken(user: AuthUser) {
   const options: SignOptions = { algorithm: 'HS256', expiresIn: env.JWT_EXPIRES_IN as SignOptions['expiresIn'] }
   return jwt.sign({ sub: String(user.id), role: user.role }, env.JWT_SECRET, options)
@@ -60,8 +58,6 @@ function readBearerUser(req: Request) {
     .get(Number(payload.sub)) as AuthUser | undefined
 
   if (!user || user.status !== 'active') throw new HttpError(401, 'Usuário inativo ou inválido.')
-  // Cadastro por senha só opera depois de confirmar o e-mail (sessões anteriores à migração também param aqui).
-  if (!user.email_verified_at) throw new HttpError(403, emailUnverifiedMessage, { code: 'email_unverified' })
 
   user.memberships = loadMemberships(user.id)
   return user

@@ -53,7 +53,6 @@ const publicPages = (itemId: number) =>
     ['/map', 'mapa'],
     ['/privacy', 'privacidade'],
     ['/help', 'como-funciona'],
-    ['/verify-email', 'confirmar-email'],
     ['/reset-password', 'nova-senha'],
   ] as const
 

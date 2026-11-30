@@ -1781,81 +1781,57 @@ button.notification-row {
   padding-block: 0.55rem;
 }
 
-.feed-main {
-  padding-top: 0;
-}
-
 body.modal-open {
   overflow: hidden;
 }
 
-.ig-shell {
-  grid-template-columns: 15.25rem minmax(0, 1fr);
-  background: var(--surface);
-}
-
-.ig-shell main {
-  background: var(--surface);
-}
-
-.ig-shell .feed-main {
-  padding: 0;
-}
-
-.ig-sidebar {
-  border-right: 1px solid var(--line);
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: none;
-}
-
-.ig-sidebar .brand span {
-  color: var(--muted);
-}
-
-.ig-sidebar nav a {
-  min-height: 3rem;
-  color: var(--text);
-  font-size: 0.98rem;
-  font-weight: 650;
-}
-
-.ig-sidebar nav a:hover,
-.ig-sidebar nav a.active {
-  background: var(--surface-soft);
-  color: var(--text);
-}
-
-.ig-sidebar .ghost {
-  background: transparent;
-  color: var(--text);
-}
-
+/* Mural (página inicial): mesma moldura das outras páginas; cada caso é um painel com a foto ao lado dos detalhes. */
 .ig-feed-page {
   display: grid;
-  gap: 1.25rem;
-  min-height: 100vh;
-  place-items: start center;
-  padding: 2rem 1rem 3rem;
-  background: var(--surface);
+  gap: 1rem;
+  max-width: 64rem;
+}
+
+.feed-toolbar {
+  display: flex;
+  justify-content: flex-end;
 }
 
 .ig-feed-list {
   display: grid;
-  gap: 1.4rem;
-  width: min(100%, 29.4rem);
+  gap: 1.25rem;
 }
 
-.ig-post {
+.ig-feed-list .skeleton-detail {
+  min-height: 17rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.ig-post.case-post {
   display: grid;
-  gap: 0.55rem;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-  padding-bottom: 1.25rem;
+  grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    'media head'
+    'media body';
+  gap: 0.75rem 1.35rem;
+  align-items: start;
 }
 
-.case-post {
-  gap: 0.75rem;
+.case-post .ig-post-head {
+  grid-area: head;
+  /* Em cartão estreito o selo de status desce para a linha de baixo em vez de quebrar o apelido no meio. */
+  flex-wrap: wrap;
+  row-gap: 0.35rem;
+}
+
+.case-post .ig-media {
+  grid-area: media;
+}
+
+.case-post .ig-post-body {
+  grid-area: body;
 }
 
 .case-status {
@@ -1883,9 +1859,13 @@ body.modal-open {
   color: var(--tone-warning-fg);
 }
 
+.case-post .case-body {
+  gap: 0.75rem;
+}
+
 .case-body h2 {
-  margin-bottom: 0.25rem;
-  font-size: 1.1rem;
+  margin-bottom: 0.3rem;
+  font-size: 1.2rem;
   line-height: 1.25;
 }
 
@@ -1926,6 +1906,12 @@ body.modal-open {
 
 .case-primary-action:hover {
   background: var(--primary-dark);
+}
+
+/* No cartão do mural o botão principal tem a largura do texto (no celular volta a ocupar a linha). */
+.case-post .case-primary-action {
+  width: fit-content;
+  padding: 0 1.1rem;
 }
 
 .case-actions {
@@ -2048,6 +2034,7 @@ body.modal-open {
 
 .ig-post-head {
   justify-content: space-between;
+  gap: 0.75rem;
   min-height: 2.75rem;
 }
 
@@ -2061,7 +2048,6 @@ body.modal-open {
 }
 
 .ig-author strong,
-.ig-post-body button,
 .ig-inline-comment button {
   color: var(--text);
   font-weight: 800;
@@ -2084,8 +2070,8 @@ body.modal-open {
   height: 2.35rem;
   border: 2px solid var(--surface);
   border-radius: 999px;
-  background: linear-gradient(135deg, #ff7a18, #d62976 48%, #4f5bd5);
-  color: #fff;
+  background: var(--tone-info-bg);
+  color: var(--tone-info-fg);
   font-size: 0.78rem;
   font-weight: 900;
   box-shadow: 0 0 0 1px var(--line);
@@ -2120,7 +2106,7 @@ body.modal-open {
   overflow: hidden;
   width: 100%;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: 8px;
   background: var(--surface-soft);
   color: var(--primary);
   font-size: 3rem;
@@ -2185,7 +2171,7 @@ body.modal-open {
   line-height: 1.38;
 }
 
-.ig-post-body button,
+/* Só os nomes nas pistas e o "Ver todas" parecem texto; os botões de ação do cartão (.case-action) têm moldura própria. */
 .ig-inline-comment button,
 .ig-muted-button {
   width: fit-content;
@@ -2206,6 +2192,37 @@ body.modal-open {
 .ig-comment-form.compact {
   border-top: 0;
   padding-top: 0.1rem;
+}
+
+/* Pista no cartão do mural: campo e botão com a mesma aparência dos formulários do sistema. */
+.case-post .ig-comment-form {
+  border-top: 1px solid var(--line);
+  padding-top: 0.85rem;
+}
+
+.case-post .ig-comment-form input {
+  min-height: 2.75rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--input-bg);
+  padding: 0.6rem 0.8rem;
+}
+
+.case-post .ig-comment-form input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px rgba(0, 92, 169, 0.12);
+}
+
+.case-post .ig-comment-form button {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 0 1rem;
+}
+
+.case-post .ig-comment-form a {
+  color: var(--primary);
+  font-weight: 700;
 }
 
 .ig-comment-form input {
@@ -2268,7 +2285,7 @@ body.modal-open {
   overflow: hidden;
   width: min(100%, 76.5rem);
   height: min(100%, 56.5rem);
-  border-radius: 4px;
+  border-radius: 8px;
   background: var(--surface);
 }
 
@@ -2676,60 +2693,8 @@ body.modal-open {
     height: auto;
   }
 
-  .ig-shell {
-    padding-bottom: 4.5rem;
-  }
-
-  .ig-shell .ig-sidebar {
-    position: fixed;
-    inset: auto 0 0;
-    z-index: 30;
-    height: 4.25rem;
-    border-top: 1px solid var(--line);
-    border-right: 0;
-    padding: 0.4rem 0.6rem;
-  }
-
-  .ig-sidebar .brand,
-  .ig-sidebar .sidebar-language,
-  .ig-sidebar .sidebar-auth-action {
-    display: none;
-  }
-
-  .ig-sidebar nav {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 0.2rem;
-  }
-
-  .ig-sidebar nav a {
-    display: none;
-    justify-content: center;
-    min-height: 3.2rem;
-    padding: 0;
-    font-size: 0;
-  }
-
-  .ig-sidebar nav a.nav-home,
-  .ig-sidebar nav a.nav-search,
-  .ig-sidebar nav a.nav-create,
-  .ig-sidebar nav a.nav-my-items,
-  .ig-sidebar nav a.nav-profile,
-  .ig-sidebar nav a.nav-login-mobile {
-    display: inline-flex;
-  }
-
-  .ig-sidebar nav a svg {
-    width: 1.55rem;
-    height: 1.55rem;
-  }
-
   .sidebar nav {
     grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
-  }
-
-  .ig-sidebar nav {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 
   .ghost {
@@ -2905,24 +2870,23 @@ body.modal-open {
     grid-template-columns: 1fr;
   }
 
-  .ig-feed-page {
-    padding: 0.8rem 0 2rem;
-  }
-
-  .ig-feed-list {
-    width: min(100%, 29.4rem);
-  }
-
-  .ig-post {
-    padding-inline: 0.7rem;
+  /* Mural no celular: autor, foto larga e detalhes empilhados dentro do painel. */
+  .ig-post.case-post {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas:
+      'head'
+      'media'
+      'body';
   }
 
   .ig-media.feed {
-    margin-inline: -0.7rem;
-    width: calc(100% + 1.4rem);
-    border-right: 0;
-    border-left: 0;
-    border-radius: 0;
+    aspect-ratio: 4 / 3;
+  }
+
+  .case-post .case-primary-action {
+    width: 100%;
+    padding: 0 0.75rem;
   }
 
   .ig-modal-backdrop {
@@ -3177,11 +3141,6 @@ body.modal-open {
 }
 
 /* Confirmação de e-mail pendente no login. */
-.verification-pending {
-  display: grid;
-  gap: 0.5rem;
-}
-
 /* Fila de denúncias da administração. */
 .report-queue > div {
   grid-template-columns: minmax(0, 1fr) auto auto;
@@ -3240,20 +3199,10 @@ select:focus-visible,
   outline-offset: 2px;
 }
 
-.sidebar:not(.ig-sidebar) a:focus-visible,
-.sidebar:not(.ig-sidebar) button:focus-visible,
-.sidebar:not(.ig-sidebar) select:focus-visible {
+.sidebar a:focus-visible,
+.sidebar button:focus-visible,
+.sidebar select:focus-visible {
   outline-color: var(--sidebar-text);
-}
-
-.ig-sidebar .language-switcher {
-  color: var(--muted);
-}
-
-.ig-sidebar .language-switcher select {
-  border-color: var(--line);
-  background: var(--input-bg);
-  color: var(--text);
 }
 
 .ig-comment-form button {
@@ -3349,12 +3298,6 @@ select:focus-visible,
 .badge.access-rejected {
   background: var(--tone-neutral-bg);
   color: var(--tone-neutral-fg);
-}
-
-@media (max-width: 61.25em) {
-  .ig-shell .floating-feedback-region {
-    bottom: 5.25rem;
-  }
 }
 
 /* Alvos de toque: botão "Enviar" das pistas e caixas de seleção com pelo menos 24 px (WCAG 2.2, 2.5.8). */
@@ -3494,11 +3437,6 @@ select:focus-visible,
     grid-template-rows: auto 1fr auto;
   }
 
-  /* No mural, o menu vira barra fixa no rodapé da tela e sai da grade. */
-  .ig-shell {
-    grid-template-rows: 1fr auto;
-  }
-
   .shell > .sidebar {
     grid-row: auto;
   }
@@ -3518,12 +3456,6 @@ select:focus-visible,
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
-}
-
-.ig-shell .site-footer {
-  justify-self: center;
-  width: min(40rem, calc(100% - 2rem));
-  margin: 1.5rem 1rem;
 }
 
 /* ---------------------------------------------------------------------------------------------------

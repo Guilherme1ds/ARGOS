@@ -35,33 +35,15 @@ void main() {
         .split('')
         .map((digit) => String.fromCharCode(97 + int.parse(digit)))
         .join();
-    // Cadastro por senha exige confirmar o e-mail: o link vem da caixa de teste da API descartável.
-    final sink = Dio(BaseOptions(baseUrl: base));
+    // O cadastro por senha já abre a sessão (não há confirmação de e-mail).
     for (final entry in [(owner, 'publicador'), (claimant, 'solicitante')]) {
-      final email = '${entry.$2}.$stamp@example.test';
-      await entry.$1.dio.post<void>(
-        '/auth/register',
-        data: {
-          'name': 'Teste ${entry.$2}',
-          'email': email,
-          'password': 'Only-For-Disposable-Test1',
-          'privacyTermsAccepted': true,
-        },
-      );
-      final token = (await sink.get<Map<String, dynamic>>(
-        '/__test__/mail/latest',
-        queryParameters: {'to': email, 'kind': 'verification'},
-      )).data!['token'];
-      await entry.$1.dio.post<void>(
-        '/auth/verify-email',
-        data: {'token': token},
-      );
-      await entry.$1.authenticate('/auth/login', {
-        'email': email,
+      await entry.$1.authenticate('/auth/register', {
+        'name': 'Teste ${entry.$2}',
+        'email': '${entry.$2}.$stamp@example.test',
         'password': 'Only-For-Disposable-Test1',
+        'privacyTermsAccepted': true,
       });
     }
-    sink.close();
     final repository = ItemsRepository(owner);
     final title = 'Chave Android $stamp';
     final id = await repository.create(

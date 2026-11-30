@@ -7,7 +7,7 @@ import { env } from '../../config/env.js'
 import { privacyNotice } from '../../config/privacy-notice.js'
 import { db, type DbUser } from '../../db/database.js'
 import { afterCommit, atomic } from '../../db/transaction.js'
-import { auth, emailUnverifiedMessage, loadMemberships, signToken, type AuthUser } from '../../middleware/auth.js'
+import { auth, loadMemberships, signToken, type AuthUser } from '../../middleware/auth.js'
 import { requireTrustedOrigin } from '../../middleware/origin.js'
 import { getPermissions, hasPermission } from '../../shared/policies/permissions.js'
 import { logAudit, logItemHistory, notify } from '../../utils/audit.js'
@@ -83,8 +83,6 @@ const deleteAccountSchema = z.object({
 const passwordResetTtlMs = 60 * 60 * 1000
 /** Teto de tentativas de login por IP e minuto (todas as contas somadas). */
 export const loginIpLimitPerMinute = 60
-const verificationResendCooldownMs = 60_000
-const verificationMaxPerDay = 5
 
 // Hash descartável usado quando o e-mail não existe, para que o tempo de resposta não revele contas cadastradas.
 const timingGuardHash = bcrypt.hashSync(randomBytes(16).toString('hex'), 12)
@@ -324,39 +322,6 @@ function revokeAllSessions(userId: number) {
   db.prepare('UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, CURRENT_TIMESTAMP) WHERE user_id = ? AND revoked_at IS NULL').run(userId)
 }
 
-/** Limita reenvios: um a cada minuto e no máximo cinco por dia por conta. */
-function canSendVerification(userId: number, now = Date.now()) {
-  const recent = db
-    .prepare(
-      `SELECT COUNT(*) AS total, MAX(created_at) AS latest FROM email_verifications
-       WHERE user_id = ? AND created_at > datetime('now', '-1 day')`,
-    )
-    .get(userId) as { total: number; latest: string | null }
-  if (recent.total >= verificationMaxPerDay) return false
-  return !recent.latest || now - sqliteTimestampMs(recent.latest) >= verificationResendCooldownMs
-}
-
-/** Gera um link de uso único (só o hash fica no banco) e enfileira o e-mail sem registrar o corpo. */
-function sendEmailVerification(user: { id: number; email: string }) {
-  const token = randomBytes(32).toString('base64url')
-  const ttlMs = env.EMAIL_VERIFICATION_TTL_HOURS * 3_600_000
-  const expiresAt = Date.now() + ttlMs
-  db.prepare("UPDATE email_verifications SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL").run(user.id)
-  db.prepare('INSERT INTO email_verifications (user_id, token_hash, expires_at) VALUES (?, ?, ?)').run(
-    user.id,
-    hashToken(token),
-    new Date(expiresAt).toISOString(),
-  )
-  queueMail(
-    user.email,
-    'Confirme seu e-mail no ARGOS',
-    `Para ativar sua conta no ARGOS, confirme o e-mail em: ${frontendLink('/verify-email', token)}\n` +
-      `O link expira em ${env.EMAIL_VERIFICATION_TTL_HOURS} horas e só pode ser usado uma vez. Se você não criou esta conta, ignore esta mensagem.`,
-    { sensitive: true, expiresAt },
-  )
-}
-
-const verificationSentMessage = 'Conta criada. Enviamos um link de confirmação para o seu e-mail; confirme para entrar.'
 export const accessRequestedMessage =
   'Solicitação enviada. Se a administração aprovar, você recebe uma senha temporária por um canal institucional ou pode criar a sua em “Esqueci minha senha” com este e-mail.'
 export const accountInactiveMessage = 'Sua conta está bloqueada ou aguardando aprovação. Fale com a administração do ARGOS.'
@@ -364,6 +329,8 @@ export const accountInactiveMessage = 'Sua conta está bloqueada ou aguardando a
 router.post(
   '/register',
   rateLimit(5, 60_000),
+  // O cadastro já abre sessão (cookie de renovação): mesma defesa contra CSRF do login.
+  requireTrustedOrigin,
   requireCaptcha,
   asyncHandler(async (req, res) => {
     const input = registerSchema.parse(req.body)
@@ -399,27 +366,27 @@ router.post(
     assertCurrentTermsVersion(input.privacyTermsVersion)
 
     const passwordHash = await hashPassword(input.password!, 12)
-    let userId: number
+    let user: DbUser
     try {
-      userId = atomic(() => {
-        // A conta nasce sem e-mail verificado e não recebe sessão até a confirmação.
+      user = atomic(() => {
+        // Sem confirmação de e-mail: a conta já entra. O endereço só conta como comprovado (email_verified_at)
+        // depois de um login pelo Google ou de uma redefinição de senha pelo link enviado a ele.
         const result = db
           .prepare('INSERT INTO users (name, email, password_hash, role, status) VALUES (?, ?, ?, ?, ?)')
           .run(input.name, input.email, passwordHash, 'citizen', 'active')
-        const id = Number(result.lastInsertRowid)
+        const created = db.prepare('SELECT * FROM users WHERE id = ?').get(result.lastInsertRowid) as DbUser
         db.prepare(
           `INSERT INTO privacy_consents (user_id, terms_version, purpose, granted, ip_address, user_agent)
            VALUES (?, ?, ?, 1, ?, ?)`,
-        ).run(id, privacyNotice.version, 'account_registration', req.ip, req.get('user-agent') ?? null)
-        sendEmailVerification({ id, email: input.email })
-        logAudit(req, 'auth.registered', 'user', id, { termsVersion: privacyNotice.version, emailVerified: false })
-        return id
+        ).run(created.id, privacyNotice.version, 'account_registration', req.ip, req.get('user-agent') ?? null)
+        logAudit(req, 'auth.registered', 'user', created.id, { termsVersion: privacyNotice.version })
+        return created
       })
     } catch (error) {
       if (String(error).includes('UNIQUE constraint failed')) throw new HttpError(409, 'E-mail já cadastrado.')
       throw error
     }
-    res.status(201).json({ verificationRequired: true, email: input.email, userId, message: verificationSentMessage })
+    res.status(201).json(issueSession(res, user))
   }),
 )
 
@@ -445,62 +412,9 @@ router.post(
       throw new HttpError(401, 'Credenciais inválidas.')
     }
     if (user.status !== 'active') throw new HttpError(403, accountInactiveMessage, { code: 'account_inactive' })
-    if (!user.email_verified_at) {
-      // Senha correta, e-mail ainda não confirmado: reenvia o link (respeitando o limite) e não abre sessão.
-      if (canSendVerification(user.id)) atomic(() => sendEmailVerification(user))
-      logAudit(req, 'auth.login_unverified', 'user', user.id)
-      throw new HttpError(403, emailUnverifiedMessage, { code: 'email_unverified' })
-    }
 
     logAudit(req, 'auth.login_succeeded', 'user', user.id)
     res.json(issueSession(res, user))
-  }),
-)
-
-router.post(
-  '/verify-email',
-  rateLimit(10, 60_000),
-  asyncHandler(async (req, res) => {
-    const input = z.object({ token: tokenSchema }).parse(req.body)
-    const invalid = () => new HttpError(400, 'Link de confirmação inválido ou expirado. Solicite um novo.', { code: 'verification_invalid' })
-    const verification = db
-      .prepare('SELECT id, user_id, expires_at, used_at FROM email_verifications WHERE token_hash = ?')
-      .get(hashToken(input.token)) as { id: number; user_id: number; expires_at: string; used_at: string | null } | undefined
-    if (!verification || verification.used_at || new Date(verification.expires_at).getTime() <= Date.now()) throw invalid()
-
-    const verified = atomic(() => {
-      const consumed = db
-        .prepare('UPDATE email_verifications SET used_at = CURRENT_TIMESTAMP WHERE id = ? AND used_at IS NULL')
-        .run(verification.id).changes
-      if (!consumed) return false
-      db.prepare(
-        'UPDATE users SET email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP), updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-      ).run(verification.user_id)
-      db.prepare('UPDATE email_verifications SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL').run(verification.user_id)
-      logAudit(req, 'auth.email_verified', 'user', verification.user_id)
-      return true
-    })
-    if (!verified) throw invalid()
-    res.json({ message: 'E-mail confirmado. Agora você pode entrar com sua senha.' })
-  }),
-)
-
-router.post(
-  '/resend-verification',
-  rateLimit(3, 60_000),
-  asyncHandler(async (req, res) => {
-    const input = emailOnlySchema.parse(req.body)
-    const user = db
-      .prepare("SELECT id, email, email_verified_at FROM users WHERE LOWER(email) = ? AND status = 'active'")
-      .get(input.email) as { id: number; email: string; email_verified_at: string | null } | undefined
-    if (user && !user.email_verified_at && canSendVerification(user.id)) {
-      atomic(() => {
-        sendEmailVerification(user)
-        logAudit(req, 'auth.verification_resent', 'user', user.id)
-      })
-    }
-    // Mesma resposta para qualquer e-mail, para não revelar contas.
-    res.status(202).json({ message: 'Se houver uma conta aguardando confirmação, enviaremos um novo link.' })
   }),
 )
 
@@ -604,12 +518,6 @@ router.post(
     if (!user || user.status !== 'active') {
       clearRefreshCookie(res)
       throw new HttpError(401, 'Usuário inativo ou inválido.')
-    }
-    if (!user.email_verified_at) {
-      // Sessões abertas antes da exigência de confirmação não são renovadas.
-      revokeAllSessions(user.id)
-      clearRefreshCookie(res)
-      throw new HttpError(403, emailUnverifiedMessage, { code: 'email_unverified' })
     }
 
     const refresh = createRefreshToken(user.id)
@@ -815,7 +723,6 @@ router.post(
         `UPDATE users SET password_hash = ?, email_verified_at = COALESCE(email_verified_at, CURRENT_TIMESTAMP),
            updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
       ).run(passwordHash, reset.user_id)
-      db.prepare('UPDATE email_verifications SET used_at = CURRENT_TIMESTAMP WHERE user_id = ? AND used_at IS NULL').run(reset.user_id)
       revokeAllSessions(reset.user_id)
       logAudit(req, 'auth.password_reset', 'user', reset.user_id, { emailVerifiedByReset: !before.email_verified_at })
       return true

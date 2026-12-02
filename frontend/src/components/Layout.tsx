@@ -214,6 +214,7 @@ export function Layout() {
   const navigate = useNavigate()
   const config = useAppConfig()
   const header = pageHeader(location.pathname)
+  const isFeed = location.pathname === '/'
   const [unreadCount, setUnreadCount] = useState(0)
   const [unreadChat, setUnreadChat] = useState(0)
   // Em tela estreita o menu completo fica recolhido atrás de um botão (no desktop ele está sempre aberto, ver CSS).

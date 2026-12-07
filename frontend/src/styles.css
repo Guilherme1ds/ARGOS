@@ -2176,6 +2176,12 @@ body.modal-open {
   line-height: 1.38;
 }
 
+/* Título, descrição e pistas com palavra longa (URL, fórmula) quebram em vez de alargar o cartão (reflow em 320 px). */
+.ig-post-body h2,
+.ig-post-body p {
+  overflow-wrap: anywhere;
+}
+
 /* Só os nomes nas pistas e o "Ver todas" parecem texto; os botões de ação do cartão (.case-action) têm moldura própria. */
 .ig-inline-comment button,
 .ig-muted-button {

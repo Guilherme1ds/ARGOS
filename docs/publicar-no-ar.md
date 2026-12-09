@@ -1,7 +1,7 @@
 # Colocar o ARGOS no ar com domínio próprio
 
 Guia passo a passo para publicar o ARGOS num servidor próprio (VPS), com endereço `https://seu-dominio`,
-certificado HTTPS automático, e-mail de confirmação funcionando e cópia de segurança diária.
+certificado HTTPS automático, envio de e-mail funcionando e cópia de segurança diária.
 
 O projeto já traz tudo o que roda no servidor:
 

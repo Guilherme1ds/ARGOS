@@ -100,7 +100,7 @@ Nenhum problema de severidade alta encontrado no código.
 
 | Funcionalidade | Estado | Como foi verificada |
 |---|---|---|
-| Cadastro com confirmação de e-mail, login, logout, sessão persistente, recuperação de senha | ✅ | E2E, backend, Flutter |
+| Cadastro com confirmação de e-mail (retirada depois desta auditoria; ver nota abaixo), login, logout, sessão persistente, recuperação de senha | ✅ | E2E, backend, Flutter |
 | Renovação de sessão com rotação e detecção de reuso | ✅ | Backend; observada na prática (cookie reaproveitado foi recusado) |
 | Publicação de item (com e sem foto, validações, data futura, coordenadas, imagem externa recusada) | ✅ | E2E, sonda da API |
 | Consulta pública: texto, sinônimos ("celular" acha "smartphone"), filtros, facetas, paginação | ✅ | Cenário funcional, backend, Flutter |
@@ -119,6 +119,8 @@ Nenhum problema de severidade alta encontrado no código.
 | Idiomas pt-BR, en-US e es-ES | ✅ | Checagem de i18n |
 | Contas de teste no login (somente desenvolvimento) | ✅ | Teste na tela; build de produção sem as senhas |
 | Mapa no app Flutter | ❌ Não existe | — |
+
+> **Atualização de 08/12/2026:** a confirmação de e-mail foi retirada depois desta auditoria. Hoje o cadastro por senha já abre a sessão (ver `docs/operacao.md`, seção “Cadastro sem confirmação de e-mail”).
 
 ## 7. Pendências
 

@@ -243,7 +243,7 @@ gesto que comprova o resultado; registre data, versão e quem executou.
 
 - [ ] **HTTPS e cabeçalhos**: `curl -sSI https://<dominio>/` responde 200 com certificado válido;
       `curl -sS https://<dominio>/health/ready` mostra `"status":"ready"` e `schemaVersion` atual.
-- [ ] **Sessão no navegador real** (Chrome e um segundo navegador): cadastro → e-mail de confirmação → login →
+- [ ] **Sessão no navegador real** (Chrome e um segundo navegador): cadastro (a conta já entra, sem e-mail de confirmação) → logout → login →
       recarregar a página (continua logado) → esperar 16 min ou forçar `JWT_EXPIRES_IN=1m` em homologação (a sessão
       renova sozinha) → logout. Nas ferramentas do navegador, o cookie `argos_refresh` aparece com `HttpOnly`,
       `Secure`, `SameSite=Lax`, `Path=/api`, e nada de token em `localStorage`.
@@ -256,7 +256,7 @@ gesto que comprova o resultado; registre data, versão e quem executou.
       Duas pessoas atrás do mesmo NAT conseguem entrar ao mesmo tempo (limite de login é por conta + IP).
 - [ ] **Upload pelo proxy**: publicar um item com foto de ~4,5 MB (o proxy aceita corpos de até 6 MB; sem 413 do
       proxy) e conferir a imagem em `/uploads/...` com `Cache-Control` e `Content-Security-Policy` da API.
-- [ ] **E-mail real**: "Testar e-mail" no painel admin; confirmação de cadastro, redefinição de senha e um aviso de
+- [ ] **E-mail real**: "Testar e-mail" no painel admin; redefinição de senha e um aviso de
       reivindicação chegam na caixa de entrada (não no spam). Conferir SPF, DKIM e DMARC do domínio remetente.
 - [ ] **Persistência**: reiniciar o serviço/contêiner; banco, fotos, sessões e e-mails pendentes continuam.
 - [ ] **Backup e restauração** (seção 4): `backup` + `verify` ok; restaurar em outra máquina/pasta, subir a API

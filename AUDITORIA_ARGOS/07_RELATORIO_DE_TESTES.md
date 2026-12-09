@@ -6,6 +6,8 @@ headless), Flutter 3.47.6, emulador Android Pixel_10_Pro_XL (API 37).
 **Relação com os outros relatórios:** complementa `06_RELATORIO_DE_FECHAMENTO.md` (jornadas e interface). Aqui estão
 os tipos de teste executados contra a aplicação rodando, os defeitos que eles revelaram e o que foi corrigido.
 
+> **Atualização de 08/12/2026:** a confirmação de e-mail citada neste relatório foi retirada depois. Hoje o cadastro por senha já abre a sessão (ver `docs/operacao.md`, seção “Cadastro sem confirmação de e-mail”). Os resultados abaixo valem para a versão testada em 12/11/2026.
+
 Nada foi commitado, implantado, publicado ou enviado a serviço externo. Nenhum e-mail real foi enviado.
 
 ## 1. Ambiente de teste (descartável)

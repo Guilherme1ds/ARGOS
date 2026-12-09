@@ -7,6 +7,8 @@
 Playwright 1.64.1 (Chromium 1248, headless), Android SDK local. Nada foi commitado, implantado, publicado ou enviado
 a serviço externo. O banco de desenvolvimento `backend/argos.sqlite` não foi tocado (datas 29/09 e 08/10 preservadas).
 
+> **Atualização de 08/12/2026:** a confirmação de e-mail citada neste relatório foi retirada depois. Hoje o cadastro por senha já abre a sessão (ver `docs/operacao.md`, seção “Cadastro sem confirmação de e-mail”). Os resultados abaixo valem para a versão testada em 11/11/2026.
+
 O trabalho de 05/11 (ainda não commitado) foi preservado. Cada lacuna abaixo foi reconfirmada no código ou com teste
 automatizado antes da correção; o que já funcionava não foi refeito.
 
